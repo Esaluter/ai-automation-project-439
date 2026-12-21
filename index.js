@@ -1,0 +1,1 @@
+run({ command: "files", directory: "./company-files", out: "./out" });

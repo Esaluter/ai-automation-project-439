@@ -1,0 +1,23 @@
+{
+  "name": "@hexlet/code",
+  "version": "1.0.0",
+  "description": "[![hexlet-check](https://github.com/Esaluter/ai-automation-project-439/actions/workflows/hexlet-check.yml/badge.svg)](https://github.com/Esaluter/ai-automation-project-439/actions)",
+  "homepage": "https://github.com/Esaluter/ai-automation-project-439#readme",
+  "bugs": {
+    "url": "https://github.com/Esaluter/ai-automation-project-439/issues"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/Esaluter/ai-automation-project-439.git"
+  },
+  "license": "ISC",
+  "author": "",
+  "type": "module",
+  "main": "index.js",
+  "bin": {
+    "file-automation": "bin/file-automation.js"
+  },
+  "scripts": {
+    "test": "echo \"Error: no test specified\" && exit 1"
+  }
+}
