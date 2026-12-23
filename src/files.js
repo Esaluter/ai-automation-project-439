@@ -1,7 +1,9 @@
 import { findFiles } from './directory.js';
 import { createHash } from 'node:crypto';
-import { readFileSync } from 'node:fs';
-import { basename, extname } from 'node:path';
+import { readFileSync, mkdirSync, writeFileSync } from 'node:fs';
+import { basename, extname, join } from 'node:path';
+import { parse } from 'csv-parse/sync';
+import { stringify } from 'csv-stringify/sync';
 
 export const command = 'files';
 
@@ -70,6 +72,7 @@ const getFileStatus = (file, type) => {
 
 export const run = (params) => {
   const folderPath = params.workdir;
+  const outDir = params.out || './out';
 
   if (!folderPath) {
     console.error('Укажите путь к папке');
@@ -100,21 +103,85 @@ export const run = (params) => {
   let duplicatesCount = 0;
 
   for (const file of classifiedFiles) {
-  const originalPath = byHash[file.hash] ?? byName[file.normalizedName];
+    const originalPath = byHash[file.hash] ?? byName[file.normalizedName];
 
-  if (originalPath) {
-    file.duplicateOf = originalPath;
-    duplicatesCount += 1;
-    groups.add(originalPath);
-  } else {
-    file.duplicateOf = null;
-    byHash[file.hash] = file.path;
-    byName[file.normalizedName] = file.path;
+    if (originalPath) {
+      file.duplicateOf = originalPath;
+      duplicatesCount += 1;
+      groups.add(originalPath);
+    } else {
+      file.duplicateOf = null;
+      byHash[file.hash] = file.path;
+      byName[file.normalizedName] = file.path;
+    }
   }
-}
+
+  const headers = [
+    'путь',
+    'имя',
+    'тип',
+    'размер',
+    'хеш',
+    'статус',
+    'основная копия',
+    'строк',
+    'колонки',
+  ];
+
+  const registryRows = classifiedFiles.map((file) => {
+    let rowCount = '';
+    let columnNames = '';
+
+    if (file.type === 'табличный документ' && file.status === 'документ') {
+      const content = readFileSync(file.path, 'utf8');
+      const { columns, rows } = parseTable(content, file.extension);
+      rowCount = rows.length;
+      columnNames = columns.join('; ');
+    }
+
+    return [
+      file.path,
+      file.name,
+      file.type,
+      file.size,
+      file.hash,
+      file.status,
+      file.duplicateOf ?? '',
+      rowCount,
+      columnNames,
+    ];
+  });
+
+  const csvContent = stringify([headers, ...registryRows]);
+  mkdirSync(outDir, { recursive: true });
+  const registryPath = join(outDir, 'registry.csv');
+  writeFileSync(registryPath, csvContent);
 
   console.log(`Файлов найдено: ${classifiedFiles.length}`);
   console.log(`Табличных документов: ${tableCount}, текстовых: ${textCount}, непарсимых: ${unparseableCount}`);
   console.log(`Документов: ${documentCount}, требуют ручного разбора: ${manualCount}, посторонних: ${junkCount}`);
   console.log(`Дубликатов найдено: ${duplicatesCount} в ${groups.size} группах`);
-}
+  console.log(`Реестр: ${registryPath}`);
+};
+
+const parseTable = (content, extension) => {
+  const ext = extension.toLowerCase();
+
+  if (ext === '.csv') {
+    const [columns = [], ...rows] = parse(content, {
+      bom: true,
+      delimiter: [',', ';'],
+      skip_empty_lines: true,
+      relax_column_count: true,
+    });
+    return { columns, rows };
+  }
+
+  if (ext === '.json') {
+    const data = JSON.parse(content);
+    const columns = data.length > 0 ? Object.keys(data[0]) : [];
+    return { columns, rows: data };
+  }
+
+  return { columns: [], rows: [] };
+};
