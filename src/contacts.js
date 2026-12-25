@@ -10,6 +10,65 @@ const columnMap = {
   почта: ['почта', 'e-mail', 'email'],
 };
 
+const emptyPlaceholders = ['-', '—', 'n/a', 'null'];
+
+const isEmpty = (value) => {
+  if (value === null || value === undefined) {
+    return true;
+  }
+
+  const normalized = String(value).trim().toLowerCase();
+  return normalized === '' || emptyPlaceholders.includes(normalized);
+};
+
+const normalizePhone = (value) => {
+  if (isEmpty(value)) {
+    return '';
+  }
+
+  const digits = [...String(value)]
+    .filter((ch) => '0123456789'.includes(ch))
+    .join('');
+
+  if (digits.length === 10) {
+    return `7${digits}`;
+  }
+
+  if (digits.length === 11) {
+    return `7${digits.slice(1)}`;
+  }
+
+  return null;
+};
+
+const normalizeEmail = (value) => {
+  if (isEmpty(value)) {
+    return '';
+  }
+
+  const normalized = String(value).trim().toLowerCase();
+  const parts = normalized.split('@');
+
+  if (parts.length === 2 && parts[0].length > 0 && parts[1].length > 0) {
+    return normalized;
+  }
+
+  return null;
+};
+
+const normalizeName = (value) => {
+  if (isEmpty(value)) {
+    return '';
+  }
+
+  return String(value)
+    .trim()
+    .split(' ')
+    .filter((word) => word.length > 0)
+    .map((word) => word[0].toUpperCase() + word.slice(1).toLowerCase())
+    .join(' ');
+};
+
 const findField = (columnName) => {
   const normalized = columnName.trim().toLowerCase();
 
@@ -36,6 +95,7 @@ export function run({ workdir }) {
   const allContacts = [];
   const unknownColumns = [];
   let sourcesCount = 0;
+  let rejectedCount = 0;
 
   for (const file of tableFiles) {
     const content = readFileSync(file.path, 'utf8');
@@ -69,6 +129,24 @@ export function run({ workdir }) {
         }
       });
 
+      const phone = normalizePhone(contact.телефон);
+      if (phone === null) {
+        rejectedCount += 1;
+        contact.телефон = '';
+      } else {
+        contact.телефон = phone;
+      }
+
+      const email = normalizeEmail(contact.почта);
+      if (email === null) {
+        rejectedCount += 1;
+        contact.почта = '';
+      } else {
+        contact.почта = email;
+      }
+
+      contact.имя = normalizeName(contact.имя);
+
       allContacts.push(contact);
     }
 
@@ -76,6 +154,7 @@ export function run({ workdir }) {
   }
 
   console.log(`Выгрузок прочитано: ${sourcesCount}, записей: ${allContacts.length}`);
+  console.log(`Отбраковано значений: ${rejectedCount}`);
   if (unknownColumns.length > 0) {
     console.log(`Колонки без соответствия: ${unknownColumns.join(', ')}`);
   }
