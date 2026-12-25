@@ -96,6 +96,7 @@ export function run({ workdir, outputDir }) {
     .sort((a, b) => (a.path < b.path ? -1 : a.path > b.path ? 1 : 0));
 
   const allContacts = [];
+  const sourceStats = [];
   const unknownColumns = [];
   let sourcesCount = 0;
   let rejectedCount = 0;
@@ -154,6 +155,7 @@ export function run({ workdir, outputDir }) {
     }
 
     console.log(`${file.name}: записей ${rows.length}`);
+    sourceStats.push({ file: file.name, records: rows.length });
   }
 
   const uniqueContacts = new Map();
@@ -199,6 +201,33 @@ export function run({ workdir, outputDir }) {
   const contactsPath = join(outDir, 'contacts.csv');
   writeFileSync(contactsPath, csvContent);
 
+  const reportData = {
+    sourcesCount,
+    totalRecords: allContacts.length,
+    uniqueContacts: uniqueContacts.size,
+    rejectedValues: rejectedCount,
+    skippedRecords: skippedCount,
+    unknownColumns,
+    sources: sourceStats,
+  };
+
+  const reportLines = [
+    `Из ${sourcesCount} выгрузок прочитано ${allContacts.length} записей, после склейки осталось ${uniqueContacts.size} контактов.`,
+    ...sourceStats.map((s) => `  ${s.file}: записей ${s.records}`),
+    '',
+    `Отбраковано значений: ${rejectedCount}`,
+    `Записей без телефона и почты: ${skippedCount}`,
+  ];
+
+  if (unknownColumns.length > 0) {
+    reportLines.push(`Колонки без соответствия: ${unknownColumns.join(', ')}`);
+  }
+
+  const reportTxtPath = join(outDir, 'report.txt');
+  const reportJsonPath = join(outDir, 'report.json');
+  writeFileSync(reportTxtPath, reportLines.join('\n'));
+  writeFileSync(reportJsonPath, JSON.stringify(reportData, null, 2));
+
   console.log(`Выгрузок прочитано: ${sourcesCount}, записей: ${allContacts.length}`);
   console.log(`Уникальных контактов: ${uniqueContacts.size}`);
   console.log(`Отбраковано значений: ${rejectedCount}, записей без телефона и почты: ${skippedCount}`);
@@ -206,4 +235,7 @@ export function run({ workdir, outputDir }) {
     console.log(`Колонки без соответствия: ${unknownColumns.join(', ')}`);
   }
   console.log(`Таблица: ${contactsPath}`);
+
+  console.log(`Отчёт: ${reportTxtPath}`);
+  console.log(`Отчёт для программ: ${reportJsonPath}`);
 }

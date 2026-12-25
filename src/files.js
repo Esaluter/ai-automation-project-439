@@ -1,7 +1,7 @@
 import { findFiles } from './directory.js';
 import { createHash } from 'node:crypto';
 import { readFileSync, mkdirSync, writeFileSync } from 'node:fs';
-import { basename, extname, join } from 'node:path';
+import { basename, extname, join, relative } from 'node:path';
 import { parse } from 'csv-parse/sync';
 import { stringify } from 'csv-stringify/sync';
 
@@ -157,11 +157,88 @@ export const run = (params) => {
   const registryPath = join(outDir, 'registry.csv');
   writeFileSync(registryPath, csvContent);
 
+  const manualReviewFiles = classifiedFiles
+    .filter((file) => file.status === 'требует ручного разбора')
+    .map((file) => relative(folderPath, file.path));
+
+  const junkFilePaths = classifiedFiles
+    .filter((file) => file.status === 'постороннее')
+    .map((file) => relative(folderPath, file.path));
+
+  const duplicateGroupsMap = new Map();
+  for (const file of classifiedFiles) {
+    const groupKey = file.duplicateOf ?? (groups.has(file.path) ? file.path : null);
+    if (!groupKey) {
+      continue;
+    }
+
+    if (!duplicateGroupsMap.has(groupKey)) {
+      duplicateGroupsMap.set(groupKey, []);
+    }
+    duplicateGroupsMap.get(groupKey).push(file);
+  }
+
+  const duplicateGroups = [...duplicateGroupsMap.values()].map((group) => {
+    const totalSize = group.reduce((sum, file) => sum + file.size, 0);
+    const wastedBytes = totalSize - group[0].size;
+    return {
+      files: group.map((file) => relative(folderPath, file.path)),
+      wastedBytes,
+    };
+  });
+
+  const reportData = {
+    totalFiles: classifiedFiles.length,
+    byType: {
+      tabular: tableCount,
+      text: textCount,
+      unparseable: unparseableCount,
+    },
+    byStatus: {
+      documents: documentCount,
+      manualReview: manualCount,
+      junk: junkCount,
+    },
+    duplicatesCount,
+    duplicateGroupsCount: groups.size,
+    manualReviewFiles,
+    junkFiles: junkFilePaths,
+    duplicateGroups,
+  };
+
+  const reportLines = [
+    `Файлов найдено: ${classifiedFiles.length}`,
+    `Табличных документов: ${tableCount}, текстовых: ${textCount}, непарсимых: ${unparseableCount}`,
+    `Документов: ${documentCount}, требуют ручного разбора: ${manualCount}, посторонних: ${junkCount}`,
+    `Дубликатов найдено: ${duplicatesCount} в ${groups.size} группах`,
+    '',
+    `Требуют ручного разбора (${manualReviewFiles.length})`,
+    'Программа эти файлы не прочитала, содержимое придётся посмотреть человеку.',
+    ...manualReviewFiles.map((filePath) => `  ${filePath}`),
+    '',
+    `Посторонние файлы (${junkFilePaths.length})`,
+    'Эти файлы можно удалить.',
+    ...junkFilePaths.map((filePath) => `  ${filePath}`),
+    '',
+    `Группы дубликатов (${duplicateGroups.length})`,
+    ...duplicateGroups.flatMap((group, index) => [
+      `  Группа ${index + 1} (лишний размер: ${group.wastedBytes} байт):`,
+      ...group.files.map((filePath) => `    ${filePath}`),
+    ]),
+  ];
+
+  const reportTxtPath = join(outDir, 'report.txt');
+  const reportJsonPath = join(outDir, 'report.json');
+  writeFileSync(reportTxtPath, reportLines.join('\n'));
+  writeFileSync(reportJsonPath, JSON.stringify(reportData, null, 2));
+
   console.log(`Файлов найдено: ${classifiedFiles.length}`);
   console.log(`Табличных документов: ${tableCount}, текстовых: ${textCount}, непарсимых: ${unparseableCount}`);
   console.log(`Документов: ${documentCount}, требуют ручного разбора: ${manualCount}, посторонних: ${junkCount}`);
   console.log(`Дубликатов найдено: ${duplicatesCount} в ${groups.size} группах`);
   console.log(`Реестр: ${registryPath}`);
+  console.log(`Отчёт: ${reportTxtPath}`);
+  console.log(`Отчёт для программ: ${reportJsonPath}`);
 };
 
 export const parseTable = (content, extension) => {
