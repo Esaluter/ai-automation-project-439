@@ -1,4 +1,6 @@
-import { readFileSync } from 'node:fs';
+import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { stringify } from 'csv-stringify/sync';
 import { findFiles } from './directory.js';
 import { parseTable } from './files.js';
 
@@ -81,16 +83,17 @@ const findField = (columnName) => {
   return null;
 };
 
-export function run({ workdir }) {
+export function run({ workdir, outputDir }) {
   if (!workdir) {
     console.error('Укажите путь к папке');
     return;
   }
 
+  const outDir = outputDir || './out';
   const files = findFiles(workdir);
-  const tableFiles = files.filter(
-    (file) => file.size > 0 && ['.csv', '.json'].includes(file.extension.toLowerCase()),
-  );
+  const tableFiles = files
+    .filter((file) => file.size > 0 && ['.csv', '.json'].includes(file.extension.toLowerCase()))
+    .sort((a, b) => (a.path < b.path ? -1 : a.path > b.path ? 1 : 0));
 
   const allContacts = [];
   const unknownColumns = [];
@@ -153,9 +156,54 @@ export function run({ workdir }) {
     console.log(`${file.name}: записей ${rows.length}`);
   }
 
+  const uniqueContacts = new Map();
+  let skippedCount = 0;
+
+  for (const contact of allContacts) {
+    const key = contact.телефон || contact.почта;
+
+    if (!key) {
+      skippedCount += 1;
+      continue;
+    }
+
+    if (uniqueContacts.has(key)) {
+      const existing = uniqueContacts.get(key);
+      existing.имя = existing.имя || contact.имя;
+      existing.телефон = existing.телефон || contact.телефон;
+      existing.почта = existing.почта || contact.почта;
+
+      if (!existing.источники.includes(contact.источник)) {
+        existing.источники.push(contact.источник);
+      }
+    } else {
+      uniqueContacts.set(key, {
+        имя: contact.имя,
+        телефон: contact.телефон,
+        почта: contact.почта,
+        источники: [contact.источник],
+      });
+    }
+  }
+
+  const headers = ['имя', 'телефон', 'почта', 'источники'];
+  const csvRows = [...uniqueContacts.values()].map((contact) => [
+    contact.имя,
+    contact.телефон,
+    contact.почта,
+    contact.источники.join('; '),
+  ]);
+
+  const csvContent = stringify([headers, ...csvRows]);
+  mkdirSync(outDir, { recursive: true });
+  const contactsPath = join(outDir, 'contacts.csv');
+  writeFileSync(contactsPath, csvContent);
+
   console.log(`Выгрузок прочитано: ${sourcesCount}, записей: ${allContacts.length}`);
-  console.log(`Отбраковано значений: ${rejectedCount}`);
+  console.log(`Уникальных контактов: ${uniqueContacts.size}`);
+  console.log(`Отбраковано значений: ${rejectedCount}, записей без телефона и почты: ${skippedCount}`);
   if (unknownColumns.length > 0) {
     console.log(`Колонки без соответствия: ${unknownColumns.join(', ')}`);
   }
+  console.log(`Таблица: ${contactsPath}`);
 }
