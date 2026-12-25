@@ -29,6 +29,7 @@ file-automation files ./company-files --out ./out
 - report.json — те же данные в структурированном виде для программ 
 
 2. Сбор и очистка контактов
+file-automation contacts ./company-files --out ./out
 Создаёт в папке out:
 - contacts.csv — объединённая и нормализованная таблица уникальных контактов;
 - report.txt — отчёт по выгрузкам, склейке и отбраковке значений;
