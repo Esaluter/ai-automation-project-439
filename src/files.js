@@ -72,7 +72,7 @@ const getFileStatus = (file, type) => {
 
 export const run = (params) => {
   const folderPath = params.workdir;
-  const outDir = params.out || './out';
+  const outDir = params.outputDir || './out';
 
   if (!folderPath) {
     console.error('Укажите путь к папке');
