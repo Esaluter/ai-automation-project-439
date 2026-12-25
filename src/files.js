@@ -164,7 +164,7 @@ export const run = (params) => {
   console.log(`Реестр: ${registryPath}`);
 };
 
-const parseTable = (content, extension) => {
+export const parseTable = (content, extension) => {
   const ext = extension.toLowerCase();
 
   if (ext === '.csv') {
